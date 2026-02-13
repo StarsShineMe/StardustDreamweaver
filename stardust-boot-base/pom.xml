@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.stardust</groupId>
+        <artifactId>stardust-boot-parent</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>stardust-boot-base</artifactId>
+    <packaging>pom</packaging>
+    <name>Stardust Boot Base</name>
+
+    <modules>
+        <module>stardust-boot-base-common</module>
+        <module>stardust-boot-base-core</module>
+    </modules>
+</project>
