@@ -24,4 +24,22 @@ public class SysGroup extends BaseEntity {
     /** 组成员列表（非数据库字段） */
     @TableField(exist = false)
     private List<SysGroupUser> members;
+
+    public List<SysGroupUser> getTeachers() {
+        if (members == null) {
+            return java.util.Collections.emptyList();
+        }
+        return members.stream()
+                .filter(m -> "teacher".equals(m.getRoleType()))
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    public List<SysGroupUser> getStudents() {
+        if (members == null) {
+            return java.util.Collections.emptyList();
+        }
+        return members.stream()
+                .filter(m -> "student".equals(m.getRoleType()))
+                .collect(java.util.stream.Collectors.toList());
+    }
 }

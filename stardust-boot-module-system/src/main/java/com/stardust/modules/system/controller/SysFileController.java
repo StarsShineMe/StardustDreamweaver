@@ -158,10 +158,11 @@ public class SysFileController {
             @RequestParam String bucket,
             @RequestParam(defaultValue = "") String prefix) throws Exception {
         String objectPath = prefix + file.getOriginalFilename();
-        minioService.uploadToBucket(file, bucket, objectPath);
+        // 关键修复：获取 MinioService 返回的实际路径（包含时间戳）
+        String finalPath = minioService.uploadToBucket(file, bucket, objectPath);
         Map<String, String> result = new HashMap<>();
-        result.put("objectName", objectPath);
-        result.put("url", minioService.getPresignedUrl(bucket, objectPath));
+        result.put("objectName", finalPath);
+        result.put("url", minioService.getPresignedUrl(bucket, finalPath));
         return Result.ok(result);
     }
 

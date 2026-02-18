@@ -74,9 +74,14 @@ public class QuestionController {
             @RequestParam(defaultValue = "10") int pageSize,
             @RequestParam(required = false) String categoryId,
             @RequestParam(required = false) String questionType,
-            @RequestParam(required = false) String keyword) {
+            @RequestParam(required = false) String keyword,
+            Authentication authentication) {
         Page<LearnQuestion> page = new Page<>(pageNo, pageSize);
         LambdaQueryWrapper<LearnQuestion> wrapper = new LambdaQueryWrapper<>();
+        
+        // 数据隔离：只查询当前教师的题目
+        String teacherId = (String) authentication.getPrincipal();
+        wrapper.eq(LearnQuestion::getTeacherId, teacherId);
         if (StringUtils.hasText(categoryId)) {
             wrapper.eq(LearnQuestion::getCategoryId, categoryId);
         }

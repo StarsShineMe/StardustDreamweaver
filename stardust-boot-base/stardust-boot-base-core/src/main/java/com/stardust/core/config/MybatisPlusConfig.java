@@ -8,6 +8,8 @@ import org.apache.ibatis.reflection.MetaObject;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.stardust.common.model.LoginUser;
+import com.stardust.core.util.SecurityUtils;
 import java.time.LocalDateTime;
 
 /**
@@ -37,11 +39,29 @@ public class MybatisPlusConfig {
                 this.strictInsertFill(metaObject, "createTime", LocalDateTime::now, LocalDateTime.class);
                 this.strictInsertFill(metaObject, "updateTime", LocalDateTime::now, LocalDateTime.class);
                 this.strictInsertFill(metaObject, "delFlag", () -> 0, Integer.class);
+                
+                // 自动填充创建人/更新人
+                try {
+                    LoginUser user = SecurityUtils.getLoginUser();
+                    if (user != null) {
+                        this.strictInsertFill(metaObject, "createBy", user::getId, String.class);
+                        this.strictInsertFill(metaObject, "updateBy", user::getId, String.class);
+                    }
+                } catch (Exception e) {
+                    // 忽略异常（如非Web环境调用）
+                }
             }
 
             @Override
             public void updateFill(MetaObject metaObject) {
                 this.strictUpdateFill(metaObject, "updateTime", LocalDateTime::now, LocalDateTime.class);
+                try {
+                    LoginUser user = SecurityUtils.getLoginUser();
+                    if (user != null) {
+                        this.strictUpdateFill(metaObject, "updateBy", user::getId, String.class);
+                    }
+                } catch (Exception e) {
+                }
             }
         };
     }
