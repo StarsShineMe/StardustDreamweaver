@@ -44,8 +44,8 @@ public class MybatisPlusConfig {
                 try {
                     LoginUser user = SecurityUtils.getLoginUser();
                     if (user != null) {
-                        this.strictInsertFill(metaObject, "createBy", user::getId, String.class);
-                        this.strictInsertFill(metaObject, "updateBy", user::getId, String.class);
+                        this.strictInsertFill(metaObject, "createBy", user::getUsername, String.class);
+                        this.strictInsertFill(metaObject, "updateBy", user::getUsername, String.class);
                     }
                 } catch (Exception e) {
                     // 忽略异常（如非Web环境调用）
@@ -58,7 +58,7 @@ public class MybatisPlusConfig {
                 try {
                     LoginUser user = SecurityUtils.getLoginUser();
                     if (user != null) {
-                        this.strictUpdateFill(metaObject, "updateBy", user::getId, String.class);
+                        this.strictUpdateFill(metaObject, "updateBy", user::getUsername, String.class);
                     }
                 } catch (Exception e) {
                 }

@@ -578,3 +578,57 @@ DELIMITER ;
 
 CALL stardust_migrate();
 DROP PROCEDURE IF EXISTS stardust_migrate;
+
+ALTER TABLE learn_chapter
+    ADD COLUMN `tags` VARCHAR(255) DEFAULT NULL COMMENT '标签（根节点用，多标签可以逗号分隔或JSON）',
+    ADD COLUMN `is_public` TINYINT(1) DEFAULT 0 COMMENT '是否为公共节点（0否，1是）仅根节点有效';
+
+
+ALTER TABLE learn_question_category RENAME TO learn_question_chapter;
+ALTER TABLE learn_question_chapter ADD COLUMN tag VARCHAR(100) COMMENT '标签';
+ALTER TABLE learn_question CHANGE COLUMN category_id chapter_id VARCHAR(32) COMMENT '所属章节ID';
+CREATE TABLE IF NOT EXISTS `learn_question_chapter` (
+                                                        `id`           varchar(36)  NOT NULL,
+                                                        `chapter_name` varchar(100) NOT NULL COMMENT '章节名称',
+                                                        `parent_id`    varchar(36)  NOT NULL DEFAULT '0' COMMENT '父节点ID',
+                                                        `tag`          varchar(255)          DEFAULT NULL COMMENT '标签，逗号分隔',
+                                                        `sort_no`      int                   DEFAULT 0,
+                                                        `create_by`    varchar(50)           DEFAULT NULL,
+                                                        `create_time`  datetime              DEFAULT NULL,
+                                                        `update_by`    varchar(50)           DEFAULT NULL,
+                                                        `update_time`  datetime              DEFAULT NULL,
+                                                        `del_flag`     int                   DEFAULT 0,
+                                                        PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='题库章节表';
+
+-- learn_question 表新增字段（如字段不存在）
+ALTER TABLE `learn_question`
+    ADD COLUMN IF NOT EXISTS `chapter_id` varchar(36) DEFAULT NULL COMMENT '所属章节ID',
+    ADD COLUMN IF NOT EXISTS `tag`        varchar(255) DEFAULT NULL COMMENT '标签';
+
+
+
+
+
+
+
+
+
+CREATE TABLE IF NOT EXISTS `learn_question_chapter` (
+                                                        `id`           varchar(36)  NOT NULL,
+                                                        `chapter_name` varchar(100) NOT NULL COMMENT '章节名称',
+                                                        `parent_id`    varchar(36)  NOT NULL DEFAULT '0' COMMENT '父节点ID',
+                                                        `tag`          varchar(255)          DEFAULT NULL COMMENT '标签，逗号分隔',
+                                                        `sort_no`      int                   DEFAULT 0,
+                                                        `create_by`    varchar(50)           DEFAULT NULL,
+                                                        `create_time`  datetime              DEFAULT NULL,
+                                                        `update_by`    varchar(50)           DEFAULT NULL,
+                                                        `update_time`  datetime              DEFAULT NULL,
+                                                        `del_flag`     int                   DEFAULT 0,
+                                                        PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='题库章节表';
+
+-- learn_question 表新增字段（如字段不存在）
+ALTER TABLE `learn_question`
+    ADD COLUMN IF NOT EXISTS `chapter_id` varchar(36) DEFAULT NULL COMMENT '所属章节ID',
+    ADD COLUMN IF NOT EXISTS `tag`        varchar(255) DEFAULT NULL COMMENT '标签';

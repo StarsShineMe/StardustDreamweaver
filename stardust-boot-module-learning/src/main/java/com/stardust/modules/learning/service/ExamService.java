@@ -22,7 +22,7 @@ public class ExamService extends ServiceImpl<LearnExamMapper, LearnExam> {
     private final LearnExamRecordMapper examRecordMapper;
     private final LearnAnswerRecordMapper answerRecordMapper;
     private final LearnQuestionMapper questionMapper;
-    private final QuestionCategoryService categoryService;
+    private final QuestionChapterService chapterService;
 
     /**
      * 创建考试并关联题目
@@ -35,11 +35,16 @@ public class ExamService extends ServiceImpl<LearnExamMapper, LearnExam> {
         this.save(exam);
 
         int sortNo = 1;
+        int totalScore = 0;
         for (LearnExamQuestion eq : questions) {
             eq.setExamId(exam.getId());
             eq.setSortNo(sortNo++);
             examQuestionMapper.insert(eq);
+            totalScore += (eq.getScore() != null ? eq.getScore() : 0);
         }
+        // 更新计算出的总分
+        exam.setTotalScore(totalScore);
+        this.updateById(exam);
     }
 
     /**
@@ -54,16 +59,16 @@ public class ExamService extends ServiceImpl<LearnExamMapper, LearnExam> {
         int sortNo = 1;
         int totalScore = 0;
         for (Map<String, Object> rule : extractRules) {
-            String categoryId = (String) rule.get("categoryId");
+            String chapterId = (String) rule.get("chapterId");
             String questionType = (String) rule.get("questionType");
             int count = ((Number) rule.get("count")).intValue();
             int score = rule.get("score") != null ? ((Number) rule.get("score")).intValue() : 5;
 
             List<LearnQuestion> selected;
-            if (categoryId != null && !categoryId.isEmpty()) {
-                selected = categoryService.randomSelectByCategory(categoryId, questionType, count, exam.getTeacherId());
+            if (chapterId != null && !chapterId.isEmpty()) {
+                selected = chapterService.randomSelectByChapter(chapterId, questionType, count, exam.getTeacherId());
             } else {
-                selected = categoryService.randomSelectAll(questionType, count, exam.getTeacherId());
+                selected = chapterService.randomSelectAll(questionType, count, exam.getTeacherId());
             }
 
             for (LearnQuestion q : selected) {
@@ -137,22 +142,47 @@ public class ExamService extends ServiceImpl<LearnExamMapper, LearnExam> {
      * 学生开始答题
      */
     @Transactional
-    public LearnExamRecord startExam(String examId, String studentId) {
+    public Map<String, Object> startExam(String examId, String studentId) {
+        // 1. 查找或创建考试记录
         LambdaQueryWrapper<LearnExamRecord> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(LearnExamRecord::getExamId, examId)
                 .eq(LearnExamRecord::getStudentId, studentId)
                 .eq(LearnExamRecord::getStatus, 0);
         LearnExamRecord existing = examRecordMapper.selectOne(wrapper);
-        if (existing != null) return existing;
 
-        LearnExamRecord record = new LearnExamRecord();
-        record.setExamId(examId);
-        record.setStudentId(studentId);
-        record.setStartTime(LocalDateTime.now());
-        record.setStatus(0);
-        record.setTotalScore(0);
-        examRecordMapper.insert(record);
-        return record;
+        LearnExamRecord record;
+        if (existing != null) {
+            record = existing;
+        } else {
+            record = new LearnExamRecord();
+            record.setExamId(examId);
+            record.setStudentId(studentId);
+            record.setStartTime(LocalDateTime.now());
+            record.setStatus(0);
+            record.setTotalScore(0);
+            examRecordMapper.insert(record);
+        }
+
+        // 2. 获取考试题目（含题目详情，但隐藏答案）
+        LambdaQueryWrapper<LearnExamQuestion> eqWrapper = new LambdaQueryWrapper<>();
+        eqWrapper.eq(LearnExamQuestion::getExamId, examId).orderByAsc(LearnExamQuestion::getSortNo);
+        List<LearnExamQuestion> eqs = examQuestionMapper.selectList(eqWrapper);
+        for (LearnExamQuestion eq : eqs) {
+            LearnQuestion q = questionMapper.selectById(eq.getQuestionId());
+            if (q != null) {
+                // 隐藏答案和解析，仅保留题干和选项
+                q.setAnswer(null);
+                q.setAnalysis(null);
+                eq.setQuestion(q);
+            }
+        }
+
+        // 3. 返回包含recordId和questions的Map
+        Map<String, Object> result = new HashMap<>();
+        result.put("recordId", record.getId());
+        result.put("examRecordId", record.getId());
+        result.put("questions", eqs);
+        return result;
     }
 
     /**
@@ -172,8 +202,18 @@ public class ExamService extends ServiceImpl<LearnExamMapper, LearnExam> {
 
             if (question != null) {
                 if (!CommonConstant.QUESTION_TYPE_ESSAY.equals(question.getQuestionType())) {
-                    boolean correct = question.getAnswer() != null &&
-                            question.getAnswer().equalsIgnoreCase(answer.getStudentAnswer());
+                    boolean correct;
+                    if (CommonConstant.QUESTION_TYPE_MULTI.equals(question.getQuestionType())) {
+                        // 多选题：排序后比较
+                        String correctSorted = sortAnswer(question.getAnswer());
+                        String studentSorted = sortAnswer(answer.getStudentAnswer());
+                        correct = correctSorted.equalsIgnoreCase(studentSorted);
+                    } else {
+                        // 单选/判断/填空：直接比较
+                        correct = question.getAnswer() != null &&
+                                question.getAnswer().trim().equalsIgnoreCase(
+                                        answer.getStudentAnswer() != null ? answer.getStudentAnswer().trim() : "");
+                    }
                     answer.setIsCorrect(correct ? 1 : 0);
                     LambdaQueryWrapper<LearnExamQuestion> eqw = new LambdaQueryWrapper<>();
                     eqw.eq(LearnExamQuestion::getExamId, record.getExamId())
@@ -286,5 +326,27 @@ public class ExamService extends ServiceImpl<LearnExamMapper, LearnExam> {
             if (exam != null) r.setExamName(exam.getExamName());
         }
         return records;
+    }
+
+    /**
+     * 多选题答案排序（用于比较）
+     */
+    private String sortAnswer(String answer) {
+        if (answer == null || answer.isBlank()) return "";
+        String[] parts = answer.split(",");
+        java.util.Arrays.sort(parts);
+        return String.join(",", parts).trim();
+    }
+
+    /**
+     * 获取学生可参加的考试列表（按班级）
+     */
+    public List<LearnExam> getStudentAvailableExams(List<String> groupIds) {
+        if (groupIds == null || groupIds.isEmpty()) return List.of();
+        LambdaQueryWrapper<LearnExam> wrapper = new LambdaQueryWrapper<>();
+        wrapper.in(LearnExam::getGroupId, groupIds);
+        wrapper.eq(LearnExam::getStatus, 1); // 已发布
+        wrapper.orderByDesc(LearnExam::getCreateTime);
+        return this.list(wrapper);
     }
 }

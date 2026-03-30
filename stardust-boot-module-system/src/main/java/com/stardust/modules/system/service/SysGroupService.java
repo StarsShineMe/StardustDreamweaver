@@ -113,8 +113,9 @@ public class SysGroupService extends ServiceImpl<SysGroupMapper, SysGroup> {
         List<String> groupIds = groupUsers.stream().map(SysGroupUser::getGroupId).collect(java.util.stream.Collectors.toList());
 
         // 2. 作为创建者的组
+        String username = SecurityUtils.getCurrentUsername();
         LambdaQueryWrapper<SysGroup> createdWrapper = new LambdaQueryWrapper<>();
-        createdWrapper.eq(SysGroup::getCreateBy, userId);
+        createdWrapper.eq(SysGroup::getCreateBy, username);
         List<SysGroup> createdGroups = this.list(createdWrapper);
         List<String> createdGroupIds = createdGroups.stream().map(SysGroup::getId).toList();
         

@@ -284,12 +284,15 @@ public class CourseService extends ServiceImpl<LearnCourseMapper, LearnCourse> {
      */
     public List<LearnCourse> getStudentGroupCourses(List<String> groupIds) {
         if (groupIds.isEmpty()) return List.of();
+        // 先从关联表查出课程ID
+        LambdaQueryWrapper<LearnCourseGroup> cgWrapper = new LambdaQueryWrapper<>();
+        cgWrapper.in(LearnCourseGroup::getGroupId, groupIds);
+        List<LearnCourseGroup> courseGroups = courseGroupMapper.selectList(cgWrapper);
+        List<String> courseIds = courseGroups.stream().map(LearnCourseGroup::getCourseId).distinct().toList();
+        if (courseIds.isEmpty()) return List.of();
+
         LambdaQueryWrapper<LearnCourse> wrapper = new LambdaQueryWrapper<>();
-        // wrapper.in(LearnCourse::getGroupId, groupIds); // 旧逻辑
-        // 新逻辑：使用 exists 查询关联表
-        String groupIdStr = String.join("','", groupIds); // 简单的 SQL 拼接，MP 的 apply 第一个参数是 SQL 片段
-        wrapper.apply("EXISTS (SELECT 1 FROM learn_course_group cg WHERE cg.course_id = learn_course.id AND cg.group_id IN ('" + groupIdStr + "'))");
-        
+        wrapper.in(LearnCourse::getId, courseIds);
         wrapper.eq(LearnCourse::getCourseType, "group");
         wrapper.eq(LearnCourse::getStatus, CommonConstant.COURSE_STATUS_PUBLISHED);
         wrapper.orderByDesc(LearnCourse::getCreateTime);

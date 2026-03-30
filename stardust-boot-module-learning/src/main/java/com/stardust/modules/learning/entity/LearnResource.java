@@ -12,7 +12,7 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("learn_resource")
-public class LearnResource extends BaseEntity {
+public class    LearnResource extends BaseEntity {
 
     /** 章节ID */
     private String chapterId;

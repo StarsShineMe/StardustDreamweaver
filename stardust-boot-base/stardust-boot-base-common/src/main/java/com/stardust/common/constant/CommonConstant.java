@@ -43,5 +43,6 @@ public interface CommonConstant {
     String QUESTION_TYPE_SINGLE = "single";
     String QUESTION_TYPE_MULTI = "multi";
     String QUESTION_TYPE_FILL = "fill";
+    String QUESTION_TYPE_JUDGE = "judge";
     String QUESTION_TYPE_ESSAY = "essay";
 }

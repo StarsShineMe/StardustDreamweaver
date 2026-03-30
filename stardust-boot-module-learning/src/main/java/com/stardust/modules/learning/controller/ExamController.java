@@ -1,9 +1,11 @@
 package com.stardust.modules.learning.controller;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.stardust.common.api.Result;
 import com.stardust.modules.learning.entity.*;
 import com.stardust.modules.learning.service.ExamService;
+import com.stardust.modules.system.entity.SysGroupUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,7 @@ import java.util.Map;
 public class ExamController {
 
     private final ExamService examService;
+    private final com.stardust.modules.system.service.SysGroupUserService groupUserService;
 
     @Operation(summary = "创建考试/练习（手动选题）")
     @PostMapping("/create")
@@ -122,7 +125,7 @@ public class ExamController {
 
     @Operation(summary = "学生开始答题")
     @PostMapping("/start/{examId}")
-    public Result<LearnExamRecord> startExam(@PathVariable String examId, Authentication authentication) {
+    public Result<Map<String, Object>> startExam(@PathVariable String examId, Authentication authentication) {
         String studentId = (String) authentication.getPrincipal();
         return Result.ok(examService.startExam(examId, studentId));
     }
@@ -181,5 +184,15 @@ public class ExamController {
     public Result<List<LearnExamRecord>> myRecords(Authentication authentication) {
         String studentId = (String) authentication.getPrincipal();
         return Result.ok(examService.getStudentExamRecords(studentId));
+    }
+
+    @Operation(summary = "学生可参加的考试列表")
+    @GetMapping("/studentExams")
+    public Result<List<LearnExam>> studentExams(Authentication authentication) {
+        String userId = (String) authentication.getPrincipal();
+        List<SysGroupUser> groupUsers = groupUserService.list(
+                new LambdaQueryWrapper<SysGroupUser>().eq(SysGroupUser::getUserId, userId));
+        List<String> groupIds = groupUsers.stream().map(SysGroupUser::getGroupId).toList();
+        return Result.ok(examService.getStudentAvailableExams(groupIds));
     }
 }
