@@ -43,7 +43,8 @@ public class SysGroupService extends ServiceImpl<SysGroupMapper, SysGroup> {
         if (StringUtils.hasText(keyword)) {
             wrapper.like(SysGroup::getGroupName, keyword);
         }
-        if(!groupIds.isEmpty() &&!groupIds.contains(user.getId())){
+        // 只查询用户所在的组
+        if (!groupIds.isEmpty()) {
             wrapper.in(SysGroup::getId, groupIds);
         }
 

@@ -11,8 +11,10 @@ import java.util.List;
 @Mapper
 public interface LearnExamRecordMapper extends BaseMapper<LearnExamRecord> {
 
-    @Select("SELECT er.*, u.realname as student_name FROM learn_exam_record er " +
+    @Select("SELECT er.*, u.realname as student_name, e.exam_name " +
+            "FROM learn_exam_record er " +
             "LEFT JOIN sys_user u ON er.student_id = u.id " +
+            "LEFT JOIN learn_exam e ON er.exam_id = e.id " +
             "WHERE er.exam_id = #{examId} ORDER BY er.submit_time DESC")
     List<LearnExamRecord> selectRecordsWithStudent(@Param("examId") String examId);
 }

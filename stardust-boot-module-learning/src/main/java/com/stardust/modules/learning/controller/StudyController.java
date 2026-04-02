@@ -54,7 +54,7 @@ public class StudyController {
 
     @Operation(summary = "我的学习记录")
     @GetMapping("/records")
-    public Result<List<LearnStudyRecord>> myRecords(Authentication authentication) {
+    public Result<List<Map<String, Object>>> myRecords(Authentication authentication) {
         String userId = (String) authentication.getPrincipal();
         return Result.ok(studyRecordService.getStudyRecords(userId));
     }
@@ -74,7 +74,7 @@ public class StudyController {
 
     @Operation(summary = "班级学习统计")
     @GetMapping("/groupStats")
-    public Result<List<Map<String, Object>>> groupStats(@RequestParam String courseId, @RequestParam String groupId) {
+    public Result<Map<String, Object>> groupStats(@RequestParam String courseId, @RequestParam String groupId) {
         return Result.ok(studyRecordService.getGroupStats(courseId, groupId));
     }
 }

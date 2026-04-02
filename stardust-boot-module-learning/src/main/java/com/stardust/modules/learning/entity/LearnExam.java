@@ -26,6 +26,8 @@ public class LearnExam extends BaseEntity {
     private String courseId;
     /** 发布到的组ID */
     private String groupId;
+    /** 父考试ID（多班级发布时，子考试指向同一父考试；单班级或父考试本身为null） */
+    private String parentExamId;
     /** 教师ID */
     private String teacherId;
     /** 开始时间 */

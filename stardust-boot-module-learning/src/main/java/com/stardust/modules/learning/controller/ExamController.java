@@ -6,6 +6,10 @@ import com.stardust.common.api.Result;
 import com.stardust.modules.learning.entity.*;
 import com.stardust.modules.learning.service.ExamService;
 import com.stardust.modules.system.entity.SysGroupUser;
+import com.stardust.modules.system.entity.SysUser;
+import com.stardust.modules.system.service.SysGroupService;
+import com.stardust.modules.system.service.SysGroupUserService;
+import com.stardust.modules.system.service.SysUserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -22,23 +26,20 @@ import java.util.Map;
 public class ExamController {
 
     private final ExamService examService;
-    private final com.stardust.modules.system.service.SysGroupUserService groupUserService;
+    private final SysGroupUserService groupUserService;
+    private final SysGroupService groupService;
+    private final SysUserService userService;
 
-    @Operation(summary = "创建考试/练习（手动选题）")
+    @Operation(summary = "创建考试/练习（手动选题，支持多班级）")
     @PostMapping("/create")
     public Result<?> create(@RequestBody Map<String, Object> params, Authentication authentication) {
-        LearnExam exam = new LearnExam();
-        exam.setExamName((String) params.get("examName"));
-        exam.setExamType((String) params.get("examType"));
-        exam.setCourseId((String) params.get("courseId"));
-        exam.setGroupId((String) params.get("groupId"));
-        exam.setTeacherId((String) authentication.getPrincipal());
-        exam.setDuration(params.get("duration") != null ? ((Number) params.get("duration")).intValue() : null);
-        exam.setTotalScore(params.get("totalScore") != null ? ((Number) params.get("totalScore")).intValue() : 100);
-        exam.setScoreMode((String) params.getOrDefault("scoreMode", "per_question"));
-        exam.setExtractMode("manual");
-        exam.setStatus(0);
-        exam.setDescription((String) params.get("description"));
+        String teacherId = (String) authentication.getPrincipal();
+
+        @SuppressWarnings("unchecked")
+        List<String> groupIds = (List<String>) params.get("groupIds");
+        if (groupIds == null || groupIds.isEmpty()) {
+            return Result.error("请至少选择一个发布班级");
+        }
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> qList = (List<Map<String, Object>>) params.get("questions");
@@ -51,32 +52,138 @@ public class ExamController {
                 questions.add(eq);
             }
         }
-        examService.createExam(exam, questions);
-        return Result.ok("创建成功");
+
+        String examName = (String) params.get("examName");
+        String examType = (String) params.get("examType");
+        Integer duration = params.get("duration") != null ? ((Number) params.get("duration")).intValue() : null;
+        Integer totalScore = params.get("totalScore") != null ? ((Number) params.get("totalScore")).intValue() : 100;
+        String scoreMode = (String) params.getOrDefault("scoreMode", "per_question");
+        String description = (String) params.get("description");
+        String courseId = (String) params.get("courseId");
+
+        // groupIds 只有一个时，走原有逻辑，不创建父考试
+        if (groupIds.size() == 1) {
+            LearnExam exam = new LearnExam();
+            exam.setExamName(examName);
+            exam.setExamType(examType);
+            exam.setCourseId(courseId);
+            exam.setGroupId(groupIds.get(0));
+            exam.setTeacherId(teacherId);
+            exam.setDuration(duration);
+            exam.setTotalScore(totalScore);
+            exam.setScoreMode(scoreMode);
+            exam.setExtractMode("manual");
+            exam.setStatus(0);
+            exam.setDescription(description);
+            examService.createExam(exam, questions);
+            return Result.ok("创建成功");
+        }
+
+        // 多个班级：先创建父考试（无 groupId），再为每个班级创建子考试
+        LearnExam parent = new LearnExam();
+        parent.setExamName(examName);
+        parent.setExamType(examType);
+        parent.setCourseId(courseId);
+        parent.setGroupId(null);
+        parent.setTeacherId(teacherId);
+        parent.setDuration(duration);
+        parent.setTotalScore(totalScore);
+        parent.setScoreMode(scoreMode);
+        parent.setExtractMode("manual");
+        parent.setStatus(0);
+        parent.setDescription(description);
+        parent.setParentExamId(null);
+        examService.createExam(parent, new java.util.ArrayList<>()); // 父考试本身不关联题目
+
+        for (String groupId : groupIds) {
+            LearnExam child = new LearnExam();
+            child.setExamName(examName);
+            child.setExamType(examType);
+            child.setCourseId(courseId);
+            child.setGroupId(groupId);
+            child.setTeacherId(teacherId);
+            child.setDuration(duration);
+            child.setTotalScore(totalScore);
+            child.setScoreMode(scoreMode);
+            child.setExtractMode("manual");
+            child.setStatus(0);
+            child.setDescription(description);
+            child.setParentExamId(parent.getId());
+            examService.createExam(child, questions);
+        }
+
+        return Result.ok("创建成功，已发布到 " + groupIds.size() + " 个班级");
     }
 
-    @Operation(summary = "创建考试（随机抽题）")
+    @Operation(summary = "创建考试（随机抽题，支持多班级）")
     @PostMapping("/createRandom")
     public Result<?> createRandom(@RequestBody Map<String, Object> params, Authentication authentication) {
-        LearnExam exam = new LearnExam();
-        exam.setExamName((String) params.get("examName"));
-        exam.setExamType((String) params.get("examType"));
-        exam.setCourseId((String) params.get("courseId"));
-        exam.setGroupId((String) params.get("groupId"));
-        exam.setTeacherId((String) authentication.getPrincipal());
-        exam.setDuration(params.get("duration") != null ? ((Number) params.get("duration")).intValue() : null);
-        exam.setScoreMode((String) params.getOrDefault("scoreMode", "per_question"));
-        exam.setStatus(0);
-        exam.setDescription((String) params.get("description"));
+        String teacherId = (String) authentication.getPrincipal();
+
+        @SuppressWarnings("unchecked")
+        List<String> groupIds = (List<String>) params.get("groupIds");
+        if (groupIds == null || groupIds.isEmpty()) {
+            return Result.error("请至少选择一个发布班级");
+        }
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> extractRules = (List<Map<String, Object>>) params.get("extractRules");
-        // extractRules: [{categoryId, questionType, count, score}]
         String extractConfig = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extractRules).toString();
-        exam.setExtractConfig(extractConfig);
 
-        examService.createExamWithRandomExtract(exam, extractRules);
-        return Result.ok("随机组卷成功");
+        String examName = (String) params.get("examName");
+        String examType = (String) params.get("examType");
+        Integer duration = params.get("duration") != null ? ((Number) params.get("duration")).intValue() : null;
+        String scoreMode = (String) params.getOrDefault("scoreMode", "per_question");
+        String description = (String) params.get("description");
+        String courseId = (String) params.get("courseId");
+
+        if (groupIds.size() == 1) {
+            LearnExam exam = new LearnExam();
+            exam.setExamName(examName);
+            exam.setExamType(examType);
+            exam.setCourseId(courseId);
+            exam.setGroupId(groupIds.get(0));
+            exam.setTeacherId(teacherId);
+            exam.setDuration(duration);
+            exam.setScoreMode(scoreMode);
+            exam.setStatus(0);
+            exam.setDescription(description);
+            exam.setExtractConfig(extractConfig);
+            examService.createExamWithRandomExtract(exam, extractRules);
+            return Result.ok("随机组卷成功");
+        }
+
+        LearnExam parent = new LearnExam();
+        parent.setExamName(examName);
+        parent.setExamType(examType);
+        parent.setCourseId(courseId);
+        parent.setGroupId(null);
+        parent.setTeacherId(teacherId);
+        parent.setDuration(duration);
+        parent.setScoreMode(scoreMode);
+        parent.setStatus(0);
+        parent.setDescription(description);
+        parent.setParentExamId(null);
+        parent.setExtractConfig(extractConfig);
+        examService.createExam(parent, new java.util.ArrayList<>());
+
+        for (String groupId : groupIds) {
+            LearnExam child = new LearnExam();
+            child.setExamName(examName);
+            child.setExamType(examType);
+            child.setCourseId(courseId);
+            child.setGroupId(groupId);
+            child.setTeacherId(teacherId);
+            child.setDuration(duration);
+            child.setScoreMode(scoreMode);
+            child.setStatus(0);
+            child.setDescription(description);
+            child.setParentExamId(parent.getId());
+            child.setExtractConfig(extractConfig);
+            examService.createExamWithRandomExtract(child, extractRules);
+        }
+
+        return Result.ok("随机组卷成功，已发布到 " + groupIds.size() + " 个班级");
     }
 
     @Operation(summary = "按题型设置分数")
@@ -126,27 +233,35 @@ public class ExamController {
     @Operation(summary = "学生开始答题")
     @PostMapping("/start/{examId}")
     public Result<Map<String, Object>> startExam(@PathVariable String examId, Authentication authentication) {
-        String studentId = (String) authentication.getPrincipal();
-        return Result.ok(examService.startExam(examId, studentId));
+        try {
+            String studentId = (String) authentication.getPrincipal();
+            return Result.ok(examService.startExam(examId, studentId));
+        } catch (RuntimeException e) {
+            return Result.error(e.getMessage());
+        }
     }
 
     @Operation(summary = "学生提交答卷")
     @PostMapping("/submit")
     public Result<?> submitExam(@RequestBody Map<String, Object> params) {
-        String examRecordId = (String) params.get("examRecordId");
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> answerList = (List<Map<String, Object>>) params.get("answers");
-        List<LearnAnswerRecord> answers = new java.util.ArrayList<>();
-        if (answerList != null) {
-            for (Map<String, Object> a : answerList) {
-                LearnAnswerRecord ar = new LearnAnswerRecord();
-                ar.setQuestionId((String) a.get("questionId"));
-                ar.setStudentAnswer((String) a.get("studentAnswer"));
-                answers.add(ar);
+        try {
+            String examRecordId = (String) params.get("examRecordId");
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> answerList = (List<Map<String, Object>>) params.get("answers");
+            List<LearnAnswerRecord> answers = new java.util.ArrayList<>();
+            if (answerList != null) {
+                for (Map<String, Object> a : answerList) {
+                    LearnAnswerRecord ar = new LearnAnswerRecord();
+                    ar.setQuestionId((String) a.get("questionId"));
+                    ar.setStudentAnswer((String) a.get("studentAnswer"));
+                    answers.add(ar);
+                }
             }
+            examService.submitExam(examRecordId, answers);
+            return Result.ok("提交成功");
+        } catch (RuntimeException e) {
+            return Result.error(e.getMessage());
         }
-        examService.submitExam(examRecordId, answers);
-        return Result.ok("提交成功");
     }
 
     // === 教师批改 ===
@@ -179,6 +294,17 @@ public class ExamController {
         return Result.ok(examService.getExamStatistics(examId));
     }
 
+    @Operation(summary = "考试统计（按班级分组查所有学生答题状态）")
+    @GetMapping("/groupStats/{examId}")
+    public Result<List<Map<String, Object>>> groupStats(@PathVariable String examId) {
+        LearnExam exam = examService.getById(examId);
+        if (exam == null) return Result.error("考试不存在");
+        // 子考试：取 parentExamId；父考试或单班级：直接用 examId
+        String targetId = exam.getParentExamId() != null ? exam.getParentExamId() : examId;
+        List<Map<String, Object>> result = examService.getExamGroupStats(targetId, groupService, groupUserService, userService);
+        return Result.ok(result);
+    }
+
     @Operation(summary = "学生的考试记录")
     @GetMapping("/myRecords")
     public Result<List<LearnExamRecord>> myRecords(Authentication authentication) {
@@ -190,9 +316,17 @@ public class ExamController {
     @GetMapping("/studentExams")
     public Result<List<LearnExam>> studentExams(Authentication authentication) {
         String userId = (String) authentication.getPrincipal();
+
+        // 教师角色不能参加学生考试，返回空列表
+        SysUser user = userService.getById(userId);
+        if (user != null && "teacher".equals(user.getRoleCode())) {
+            return Result.ok(List.of());
+        }
+
         List<SysGroupUser> groupUsers = groupUserService.list(
                 new LambdaQueryWrapper<SysGroupUser>().eq(SysGroupUser::getUserId, userId));
         List<String> groupIds = groupUsers.stream().map(SysGroupUser::getGroupId).toList();
-        return Result.ok(examService.getStudentAvailableExams(groupIds));
+        // 对于所有用户，排除自己发布的考试
+        return Result.ok(examService.getStudentAvailableExams(groupIds, userId));
     }
 }

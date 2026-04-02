@@ -42,4 +42,7 @@ public class LearnExamRecord extends BaseEntity {
     /** 考试名称 */
     @TableField(exist = false)
     private String examName;
+    /** 考试类型 */
+    @TableField(exist = false)
+    private String examType;
 }

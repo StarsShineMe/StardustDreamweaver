@@ -10,6 +10,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
+import java.util.Map;
+
 @Tag(name = "用户管理")
 @RestController
 @RequestMapping("/sys/user")
@@ -79,6 +82,29 @@ public class SysUserController {
         SysUser user = userService.getById(userId);
         if (user != null) user.setPassword(null);
         return Result.ok(user);
+    }
+
+    @Operation(summary = "用户公开资料（脱敏）")
+    @GetMapping("/public/{id}")
+    public Result<Map<String, Object>> publicProfile(@PathVariable String id) {
+        SysUser u = userService.getById(id);
+        if (u == null) {
+            return Result.error("用户不存在");
+        }
+        Map<String, Object> m = new HashMap<>();
+        m.put("id", u.getId());
+        m.put("realname", u.getRealname());
+        m.put("avatar", u.getAvatar());
+        m.put("roleCode", u.getRoleCode());
+        return Result.ok(m);
+    }
+
+    @Operation(summary = "更新当前用户资料")
+    @PutMapping("/profile")
+    public Result<?> updateProfile(@RequestBody SysUser patch, Authentication authentication) {
+        String userId = (String) authentication.getPrincipal();
+        userService.updateOwnProfile(userId, patch);
+        return Result.ok("保存成功");
     }
 
     @Operation(summary = "启用/禁用用户")

@@ -23,6 +23,7 @@ public class CourseService extends ServiceImpl<LearnCourseMapper, LearnCourse> {
     private final LearnResourceMapper resourceMapper;
     private final LearnCourseFavoriteMapper favoriteMapper;
     private final LearnCourseGroupMapper courseGroupMapper;
+    private final PublicCourseService publicCourseService;
 
     /**
      * 分页查询课程（支持关键词、状态、类型筛选）
@@ -154,6 +155,7 @@ public class CourseService extends ServiceImpl<LearnCourseMapper, LearnCourse> {
     /**
      * 审核课程（管理员，仅限公共课程）
      */
+    @org.springframework.transaction.annotation.Transactional
     public void auditCourse(String courseId, boolean approved, String remark) {
         LearnCourse course = this.getById(courseId);
         if (course == null) throw new StardustException("课程不存在");
@@ -161,6 +163,14 @@ public class CourseService extends ServiceImpl<LearnCourseMapper, LearnCourse> {
         course.setStatus(approved ? CommonConstant.COURSE_STATUS_PUBLISHED : CommonConstant.COURSE_STATUS_REJECTED);
         course.setAuditRemark(remark);
         this.updateById(course);
+
+        if (approved) {
+            // 审核通过：同步到公共课程表
+            publicCourseService.syncFromCourse(course);
+        } else {
+            // 驳回：从公共课程表移除
+            publicCourseService.removeByCourseId(courseId);
+        }
     }
 
     /**
@@ -236,17 +246,20 @@ public class CourseService extends ServiceImpl<LearnCourseMapper, LearnCourse> {
         wrapper.eq(LearnCourseFavorite::getUserId, userId)
                 .eq(LearnCourseFavorite::getCourseId, courseId);
         LearnCourseFavorite existing = favoriteMapper.selectOne(wrapper);
+        boolean added;
         if (existing != null) {
             favoriteMapper.deleteById(existing.getId());
-            return false;
+            added = false;
         } else {
             LearnCourseFavorite fav = new LearnCourseFavorite();
             fav.setUserId(userId);
             fav.setCourseId(courseId);
             fav.setCreateTime(java.time.LocalDateTime.now());
             favoriteMapper.insert(fav);
-            return true;
+            added = true;
         }
+        publicCourseService.adjustFavoriteCount(courseId, added ? 1 : -1);
+        return added;
     }
 
     /**

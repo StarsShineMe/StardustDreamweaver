@@ -87,12 +87,10 @@ public class StudyRecordService extends ServiceImpl<LearnStudyRecordMapper, Lear
     }
 
     /**
-     * 获取学生的学习记录
+     * 获取学生的学习记录（含课程名称和资源名称）
      */
-    public List<LearnStudyRecord> getStudyRecords(String userId) {
-        LambdaQueryWrapper<LearnStudyRecord> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(LearnStudyRecord::getUserId, userId).orderByDesc(LearnStudyRecord::getLastStudyTime);
-        return this.list(wrapper);
+    public List<Map<String, Object>> getStudyRecords(String userId) {
+        return this.baseMapper.selectRecordsWithCourse(userId);
     }
 
     /**
@@ -117,7 +115,6 @@ public class StudyRecordService extends ServiceImpl<LearnStudyRecordMapper, Lear
         Map<String, Object> result = new HashMap<>();
         result.put("records", records);
         result.put("totalDuration", records.stream().mapToInt(r -> r.getStudyDuration() != null ? r.getStudyDuration() : 0).sum());
-        // 简单平均进度
         result.put("avgProgress", records.stream().mapToInt(r -> r.getProgress() != null ? r.getProgress() : 0).average().orElse(0));
         return result;
     }
@@ -134,39 +131,40 @@ public class StudyRecordService extends ServiceImpl<LearnStudyRecordMapper, Lear
     }
 
     /**
-     * 获取班级学习统计
+     * 获取班级学习统计（含未学习人数）
      */
-    public List<Map<String, Object>> getGroupStats(String courseId, String groupId) {
-        // 1. 获取课程总资源数
-        // 需要联表查询 learn_resource -> learn_chapter -> learn_course
-        // 简单起见，假设 mapper 支持 selectCountByCourseId 或者用 raw sql
-        // 这里用 wrapper 联表比较麻烦，直接用 resourceMapper.selectCount
-        // 但 resource 表只有 chapter_id。需要先查 chapters?
-        // 可以在 LearnResourceMapper 加一个 countByCourseId
-        // 或者直接在这里查: select count(*) from learn_resource r left join learn_chapter c on r.chapter_id = c.id where c.course_id = ?
-        // 为简便，这里先查出 stats，再处理
-        
-        // 修正：在 Mapper 中添加 countByCourseId 方法比较好，或者直接在 Service 用 wrapper IN query (如果章节少)
-        // 采用 XML/SQL 方式最好。但这里用 java logic
-        
-        // 先查所有章节ID
-        LambdaQueryWrapper<com.stardust.modules.learning.entity.LearnChapter> chWrapper = new LambdaQueryWrapper<>();
-        chWrapper.eq(com.stardust.modules.learning.entity.LearnChapter::getCourseId, courseId);
-        // 需要 chapterMapper? 是的。
-        // 为了省事，且避免循环依赖，我们假设资源总数可以从 stats 推断？不行。
-        
-        // 临时方案：注入 LearnChapterMapper
-        // 或者直接 count(*) from learn_resource where chapter_id IN (select id from learn_chapter where course_id=...)
-        // MP 支持 inSql
+    public Map<String, Object> getGroupStats(String courseId, String groupId) {
+        // 获取班级总人数
+        int totalGroupStudents = this.baseMapper.countGroupStudents(groupId);
+
+        // 获取课程总资源数
         Long totalResources = resourceMapper.selectCount(new LambdaQueryWrapper<LearnResource>()
                 .inSql(LearnResource::getChapterId, "SELECT id FROM learn_chapter WHERE course_id = '" + courseId + "'"));
-                
+
+        // 获取学习统计数据
         List<Map<String, Object>> stats = this.baseMapper.getGroupStats(courseId, groupId);
         for (Map<String, Object> s : stats) {
             long completed = ((Number) s.get("completedCount")).longValue();
-            s.put("progress", totalResources > 0 ? (int)((completed * 100) / totalResources) : 0);
+            s.put("progress", totalResources > 0 ? (int) ((completed * 100) / totalResources) : 0);
             s.put("totalResources", totalResources);
+            // 判断是否已学习（有记录）
+            Object hasRecordCount = s.get("hasRecordCount");
+            s.put("studyStatus", hasRecordCount != null && ((Number) hasRecordCount).longValue() > 0 ? "已学习" : "未开始");
         }
-        return stats;
+
+        // 计算已学习人数和未学习人数
+        long learnedCount = stats.stream()
+                .filter(record -> {
+                    Object hasRecordCount = record.get("hasRecordCount");
+                    return hasRecordCount != null && ((Number) hasRecordCount).longValue() > 0;
+                })
+                .count();
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("stats", stats);
+        result.put("totalGroupStudents", totalGroupStudents);
+        result.put("learnedCount", learnedCount);
+        result.put("notLearnedCount", totalGroupStudents - learnedCount);
+        return result;
     }
 }

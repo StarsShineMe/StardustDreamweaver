@@ -142,4 +142,27 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUser> {
         user.setPassword(null);
         return user;
     }
+
+    /**
+     * 用户自助修改资料（非管理员）
+     */
+    public void updateOwnProfile(String userId, SysUser patch) {
+        SysUser db = this.getById(userId);
+        if (db == null) {
+            throw new StardustException("用户不存在");
+        }
+        if (StringUtils.hasText(patch.getRealname())) {
+            db.setRealname(patch.getRealname());
+        }
+        if (StringUtils.hasText(patch.getPhone())) {
+            db.setPhone(patch.getPhone());
+        }
+        if (StringUtils.hasText(patch.getEmail())) {
+            db.setEmail(patch.getEmail());
+        }
+        if (StringUtils.hasText(patch.getAvatar())) {
+            db.setAvatar(patch.getAvatar());
+        }
+        this.updateById(db);
+    }
 }
